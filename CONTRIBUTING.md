@@ -71,12 +71,14 @@ Variable usage:
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase client and API routes | Public application configuration |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser authentication and database access through RLS | Public application configuration |
-| `SUPABASE_SERVICE_ROLE_KEY` | Privileged API actions and dashboard seeding | **Server-only; never expose or commit** |
+| `SUPABASE_SERVICE_ROLE_KEY` | Privileged API actions, dashboard seeding, and RLS integration tests | **Server-only; never expose or commit** |
 | `GROQ_API_KEY` | Mock interviews, scenario insights, and AI reports | **Server-only** |
 | `GROQ_MODEL` | Optional model override for Groq requests | Server-only |
 | `RESEND_API_KEY` | Sending interview reminder emails | **Server-only** |
 | `NEXT_PUBLIC_APP_URL` | Cron callback URL for reminders | Public application configuration |
 | `SEED_USER_ID` | Dashboard seed script only | Local shell variable |
+| `RLS_TEST_DEV_PROJECT` | RLS integration tests only; set to `1` to confirm the keys belong to a development project | Local shell variable |
+| `RLS_TEST_EMAIL_DOMAIN` | Optional email domain for RLS test users (default `example.com`) | Local shell variable |
 
 Do not use the service-role key in browser code. Supabase client requests made with the anon key depend on Row Level Security policies. If you do not need AI or email functionality, those features will not work locally until their private variables are configured, but the rest of the application can still be developed.
 
@@ -106,7 +108,7 @@ Do not use the service-role key in browser code. Supabase client requests made w
 
    The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies. These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges.
 
-4. Confirm that the tables used by the feature you are changing exist and that its RLS policies allow the intended authenticated user access.
+4. Confirm that the tables used by the feature you are changing exist and that its RLS policies allow the intended authenticated user access. The profile and dashboard policies can be checked with `npm run test:rls` (see [RLS Integration Tests](#rls-integration-tests)).
 5. For local sample data, run the collection seed after the `collections` table exists:
 
    ```powershell
@@ -141,6 +143,7 @@ Available npm scripts:
 | `npm run lint` | Run ESLint |
 | `npm run build` | Create a production build and run Next.js validation |
 | `npm run start` | Serve a completed production build |
+| `npm run test:rls` | Run the profile and dashboard RLS integration tests against a development Supabase project |
 
 ## Make Changes
 
@@ -160,6 +163,55 @@ npm run build
 ```
 
 Run `npm run lint` after each logical change. Run `npm run build` before opening a pull request; it catches type, route, and production compilation issues that the development server may not expose immediately. If a change requires Supabase data or environment variables, explain the setup and validation steps in the pull request. Never paste secret values into logs, screenshots, issue reports, or pull requests.
+
+### RLS Integration Tests
+
+`npm run test:rls` runs `tests/rls/profile-dashboard-rls.test.mjs` with the built-in Node.js test runner. It checks the Row Level Security policies on `public.profiles`, `public.user_dashboards`, and `public.user_dashboard` through the same Supabase API the app uses:
+
+- a signed-in user can read and update their own profile and dashboard rows
+- a user cannot read, update, insert, or delete another user's profile or dashboard rows
+- requests without a session get no rows back and cannot write
+- a forged access token is rejected
+
+The suite creates real Auth users, so only run it against a development Supabase project, never against production.
+
+**Setup**
+
+1. Use a development Supabase project where the scripts in [Set Up Supabase](#set-up-supabase) have been run. The tests need at least `scripts/create_learning_tables.sql`, `scripts/create_dashboard_table.sql`, and `scripts/create_legacy_user_dashboard.sql`.
+2. Set the variables in your shell and run the suite. The test runner does not read `.env.local`, so keys are never picked up by accident:
+
+   ```powershell
+   $env:NEXT_PUBLIC_SUPABASE_URL = "https://your-dev-project.supabase.co"
+   $env:NEXT_PUBLIC_SUPABASE_ANON_KEY = "your-dev-anon-key"
+   $env:SUPABASE_SERVICE_ROLE_KEY = "your-dev-service-role-key"
+   $env:RLS_TEST_DEV_PROJECT = "1"
+   npm run test:rls
+   ```
+
+   On macOS or Linux:
+
+   ```bash
+   export NEXT_PUBLIC_SUPABASE_URL=https://your-dev-project.supabase.co
+   export NEXT_PUBLIC_SUPABASE_ANON_KEY=your-dev-anon-key
+   export SUPABASE_SERVICE_ROLE_KEY=your-dev-service-role-key
+   RLS_TEST_DEV_PROJECT=1 npm run test:rls
+   ```
+
+If one of the three Supabase variables is missing, or `RLS_TEST_DEV_PROJECT` is not `1`, the suite is skipped with a message and sends no requests. Set `RLS_TEST_EMAIL_DOMAIN` if your project rejects `example.com` addresses.
+
+**Cleanup**
+
+Each run creates two users, `rls-test-<run id>-a@example.com` and `rls-test-<run id>-b@example.com`, with random passwords that only exist in memory, and seeds one `profiles`, `user_dashboards`, and `user_dashboard` row for each. The users are created as already confirmed through the admin API, so no email is sent. The after hook deletes those rows and both users even when a test fails, and fails loudly if something could not be removed.
+
+If a run is interrupted (for example with Ctrl+C), remove the leftovers from the SQL Editor of the development project:
+
+```sql
+DELETE FROM public.user_dashboards
+  WHERE user_id IN (SELECT id FROM auth.users WHERE email LIKE 'rls-test-%');
+DELETE FROM auth.users WHERE email LIKE 'rls-test-%';
+```
+
+Deleting the users also removes their `profiles` and `user_dashboard` rows through `ON DELETE CASCADE`. `user_dashboards` has no foreign key to `auth.users`, so it is cleaned first.
 
 ### Common Setup Problems
 
