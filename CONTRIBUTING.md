@@ -98,13 +98,14 @@ Do not use the service-role key in browser code. Supabase client requests made w
    8. `scripts/create_user_ai_reports_table.sql`
    9. `scripts/create_user_module_progress_table.sql`
    10. `scripts/create_user_dashboard_trigger.sql`
-   11. `scripts/create_user_interviews_policies.sql`
-   12. `scripts/create_collection_resources_policies.sql`
-   13. `scripts/alter_readiness_to_jsonb.sql` (only for an existing numeric `readiness_score`)
-   14. `scripts/add_streak_column.sql`
-   15. `scripts/add_readiness_breakdown.sql`
-   16. `scripts/add_daily_xp_to_user_ai_reports.sql`
-   17. `scripts/update_leaderboard_categories.sql`
+   11. `scripts/create_user_dashboards_policies.sql`
+   12. `scripts/create_user_interviews_policies.sql`
+   13. `scripts/create_collection_resources_policies.sql`
+   14. `scripts/alter_readiness_to_jsonb.sql` (only for an existing numeric `readiness_score`)
+   15. `scripts/add_streak_column.sql`
+   16. `scripts/add_readiness_breakdown.sql`
+   17. `scripts/add_daily_xp_to_user_ai_reports.sql`
+   18. `scripts/update_leaderboard_categories.sql`
 
    The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies. These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges.
 
@@ -177,7 +178,7 @@ The suite creates real Auth users, so only run it against a development Supabase
 
 **Setup**
 
-1. Use a development Supabase project where the scripts in [Set Up Supabase](#set-up-supabase) have been run. The tests need at least `scripts/create_learning_tables.sql`, `scripts/create_dashboard_table.sql`, and `scripts/create_legacy_user_dashboard.sql`.
+1. Use a development Supabase project where the scripts in [Set Up Supabase](#set-up-supabase) have been run. The tests need at least `scripts/create_learning_tables.sql`, `scripts/create_dashboard_table.sql`, `scripts/create_legacy_user_dashboard.sql`, and `scripts/create_user_dashboards_policies.sql`.
 2. Set the variables in your shell and run the suite. The test runner does not read `.env.local`, so keys are never picked up by accident:
 
    ```powershell
@@ -219,6 +220,7 @@ Deleting the users also removes their `profiles` and `user_dashboard` rows throu
 - **Unauthorized database request:** check that the user is authenticated and the relevant RLS policy exists; do not solve this by exposing the service-role key.
 - **AI route failure:** confirm `GROQ_API_KEY` is present and restart the dev server after changing `.env.local`.
 - **Email route failure:** confirm `RESEND_API_KEY`, `NEXT_PUBLIC_APP_URL`, and a verified Resend sender configuration.
+- **RLS test failure on `user_dashboards`:** check that `scripts/create_user_dashboards_policies.sql` has been run on the project.
 - **Seed script failure:** run it from the repository root, confirm the target table exists, and verify that the service-role key is for the same Supabase project.
 - **Build failure after changing environment code:** remember that server-only variables must not be referenced from client components.
 
