@@ -62,9 +62,16 @@ CREATE TABLE IF NOT EXISTS public.os_challenges_tasks (
 CREATE TABLE IF NOT EXISTS public.duel_rooms (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   host_name text NOT NULL,
+  host_user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+  guest_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   status text NOT NULL DEFAULT 'waiting',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.duel_rooms
+  ADD COLUMN IF NOT EXISTS host_user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE public.duel_rooms
+  ADD COLUMN IF NOT EXISTS guest_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS idx_leaderboard_period
   ON public.leaderboard(year, month, xp DESC);
@@ -111,7 +118,24 @@ CREATE POLICY "Authenticated users can read duel rooms"
   ON public.duel_rooms FOR SELECT TO authenticated USING (true);
 DROP POLICY IF EXISTS "Authenticated users can create duel rooms" ON public.duel_rooms;
 CREATE POLICY "Authenticated users can create duel rooms"
-  ON public.duel_rooms FOR INSERT TO authenticated WITH CHECK (true);
+  ON public.duel_rooms FOR INSERT TO authenticated
+  WITH CHECK (
+    host_user_id = auth.uid()
+    AND guest_user_id IS NULL
+    AND status = 'waiting'
+  );
 DROP POLICY IF EXISTS "Authenticated users can update duel rooms" ON public.duel_rooms;
 CREATE POLICY "Authenticated users can update duel rooms"
-  ON public.duel_rooms FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+  ON public.duel_rooms FOR UPDATE TO authenticated
+  USING (
+    host_user_id <> auth.uid()
+    AND guest_user_id IS NULL
+    AND status = 'waiting'
+  )
+  WITH CHECK (
+    guest_user_id = auth.uid()
+    AND status = 'playing'
+  );
+
+REVOKE UPDATE ON TABLE public.duel_rooms FROM PUBLIC, anon, authenticated;
+GRANT UPDATE (guest_user_id, status) ON TABLE public.duel_rooms TO authenticated;

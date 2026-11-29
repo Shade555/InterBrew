@@ -1,6 +1,7 @@
 import { Resend } from 'resend';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 const supabase = createClient(
@@ -9,6 +10,23 @@ const supabase = createClient(
 );
 
 export async function POST(request: NextRequest) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    return NextResponse.json(
+      { error: 'Reminder job is not configured' },
+      { status: 503 }
+    );
+  }
+
+  const expectedAuthorization = Buffer.from(`Bearer ${cronSecret}`);
+  const authorization = Buffer.from(request.headers.get('authorization') || '');
+  if (
+    authorization.length !== expectedAuthorization.length ||
+    !timingSafeEqual(authorization, expectedAuthorization)
+  ) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     // Get today's date in multiple formats to handle timezone issues
     const today = new Date();

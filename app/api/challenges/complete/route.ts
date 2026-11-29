@@ -1,27 +1,55 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+import { authenticateRequest } from '@/lib/supabaseServerAuth';
 
 export async function POST(request: NextRequest) {
   try {
-    const { challenge_id, score, challenges_completed, accuracy, user_id } = await request.json();
-
-    if (!user_id) {
-      return NextResponse.json({ error: 'User ID required' }, { status: 401 });
+    const authenticated = await authenticateRequest(request);
+    if (!authenticated) {
+      return NextResponse.json(
+        { error: 'Authentication required' },
+        { status: 401 }
+      );
     }
 
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const body = await request.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+    const { score } = body;
+    const challengesCompleted = body.challenges_completed ?? 1;
+    const accuracy = body.accuracy ?? 100;
 
-    // Insert new leaderboard record
-    const { data, error } = await supabase
+    if (body.user_id && body.user_id !== authenticated.user.id) {
+      return NextResponse.json(
+        { error: 'User ID does not match authenticated user' },
+        { status: 403 }
+      );
+    }
+
+    if (
+      typeof score !== 'number' ||
+      !Number.isSafeInteger(score) ||
+      score < 0 ||
+      score > 2147483647 ||
+      typeof challengesCompleted !== 'number' ||
+      !Number.isSafeInteger(challengesCompleted) ||
+      challengesCompleted < 0 ||
+      challengesCompleted > 2147483647 ||
+      typeof accuracy !== 'number' ||
+      !Number.isFinite(accuracy) ||
+      accuracy < 0 ||
+      accuracy > 100
+    ) {
+      return NextResponse.json({ error: 'Invalid score data' }, { status: 400 });
+    }
+
+    const { data, error } = await authenticated.supabase
       .from('leaderboard')
       .insert({
-        user_id,
+        user_id: authenticated.user.id,
         total_score: score,
-        challenges_completed: challenges_completed || 1,
-        accuracy: accuracy || 100,
+        challenges_completed: challengesCompleted,
+        accuracy,
         category: 'XP',
         xp: score,
         month: new Date().getMonth() + 1,
@@ -35,10 +63,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to save score' }, { status: 500 });
     }
 
-    return NextResponse.json({ 
-      success: true, 
+    return NextResponse.json({
+      success: true,
       record_id: data.id,
-      message: `+${score} XP recorded` 
+      message: `+${score} XP recorded`
     });
   } catch (err) {
     console.error('Complete challenge error:', err);

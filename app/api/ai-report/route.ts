@@ -1,31 +1,61 @@
 import { createClient } from "@supabase/supabase-js";
 import { Groq } from "groq-sdk";
 import { NextRequest, NextResponse } from "next/server";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
-);
-
-// Service role client for server-side operations (bypasses RLS)
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ""
-);
+import { authenticateRequest } from "@/lib/supabaseServerAuth";
 
 export async function POST(req: NextRequest) {
   try {
-    const groq = new Groq({
-      apiKey: process.env.GROQ_API_KEY,
-    });
-    const { userId, forceRefresh, readinessScore } = await req.json();
-
-    if (!userId) {
+    const authenticated = await authenticateRequest(req);
+    if (!authenticated) {
       return NextResponse.json(
-        { error: "User ID required" },
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
         { status: 400 }
       );
     }
+    const { userId: requestedUserId, forceRefresh, readinessScore } = body;
+    if (
+      requestedUserId !== undefined &&
+      requestedUserId !== authenticated.user.id
+    ) {
+      return NextResponse.json(
+        { error: "User ID does not match authenticated user" },
+        { status: 403 }
+      );
+    }
+    if (
+      (forceRefresh !== undefined && typeof forceRefresh !== "boolean") ||
+      (readinessScore !== undefined &&
+        (typeof readinessScore !== "number" ||
+          !Number.isFinite(readinessScore) ||
+          readinessScore < 0 ||
+          readinessScore > 100))
+    ) {
+      return NextResponse.json(
+        { error: "Invalid report options" },
+        { status: 400 }
+      );
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !supabaseServiceKey) {
+      throw new Error("Supabase URL and service role key are required");
+    }
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const groq = new Groq({
+      apiKey: process.env.GROQ_API_KEY,
+    });
+    const userId = authenticated.user.id;
 
     // Check if we have a recent cached report (less than 7 days old)
     // Skip cache check if forceRefresh is true
@@ -184,7 +214,11 @@ Be encouraging but honest. Consider that:
     }
 
     const parsed = JSON.parse(jsonMatch[0]);
-    const score = Math.min(100, Math.max(0, parseInt(parsed.score)));
+    const parsedScore = Number(parsed.score);
+    if (!Number.isFinite(parsedScore) || typeof parsed.recommendation !== "string") {
+      throw new Error("Invalid AI report response");
+    }
+    const score = Math.min(100, Math.max(0, Math.round(parsedScore)));
     const recommendation = parsed.recommendation;
 
     // Store the new report in database for 7-day cache
