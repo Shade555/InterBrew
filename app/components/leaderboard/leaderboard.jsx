@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
+import { Trophy } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 
 const MONTHS = [
@@ -72,6 +74,11 @@ export default function Leaderboard() {
     fetchLeaderboard();
   }, [selectedMonth, selectedYear]);
 
+  const period = [
+    selectedMonth !== "All" ? MONTHS[parseInt(selectedMonth) - 1] : null,
+    selectedYear !== "All" ? selectedYear : null,
+  ].filter(Boolean).join(" ");
+
   return (
     <div className="relative min-h-screen bg-black/30 overflow-hidden font-sans">
       {/* Background Effects */}
@@ -130,6 +137,22 @@ export default function Leaderboard() {
         {loading ? (
           <div className="flex justify-center py-20">
             <div className="animate-pulse text-emerald-400 font-mono">RETRIEVING_DATA...</div>
+          </div>
+        ) : leaderboard.length === 0 ? (
+          <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl px-6 py-16 text-center">
+            <div className="mx-auto mb-4 w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+              <Trophy className="w-8 h-8 text-emerald-400" aria-hidden="true" />
+            </div>
+            <h2 className="text-white font-bold text-lg mb-2">No rankings to show</h2>
+            <p className="text-gray-400 text-sm max-w-sm mx-auto mb-6">
+              There are no leaderboard entries {period ? `for ${period}` : "yet"}. Complete a challenge to start earning XP.
+            </p>
+            <Link
+              href="/challenges"
+              className="inline-block bg-emerald-500/10 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/20 transition-colors rounded-lg px-5 py-2.5 text-sm font-mono uppercase tracking-widest"
+            >
+              Start a challenge
+            </Link>
           </div>
         ) : (
           <div className="bg-black/40 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl overflow-hidden">
@@ -195,12 +218,6 @@ export default function Leaderboard() {
                 </div>
               ))}
             </div>
-
-            {leaderboard.length === 0 && (
-              <div className="text-center py-20 border-t border-white/5">
-                <p className="text-gray-500 font-mono text-sm uppercase tracking-tighter">No_Data_Sequences_Found</p>
-              </div>
-            )}
           </div>
         )}
       </div>
