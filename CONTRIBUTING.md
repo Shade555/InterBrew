@@ -60,7 +60,7 @@ GROQ_MODEL=llama-3.3-70b-versatile
 RESEND_API_KEY=your-resend-api-key
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 
-# Only required when running the dashboard seed script
+# Only required when running the seed scripts
 SUPABASE_SERVICE_ROLE_KEY=your-server-only-service-role-key
 SEED_USER_ID=your-supabase-auth-user-uuid
 ```
@@ -71,12 +71,13 @@ Variable usage:
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase client and API routes | Public application configuration |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser authentication and database access through RLS | Public application configuration |
-| `SUPABASE_SERVICE_ROLE_KEY` | Privileged API actions and dashboard seeding | **Server-only; never expose or commit** |
+| `SUPABASE_SERVICE_ROLE_KEY` | Privileged API actions, dashboard seeding and sample content seeding | **Server-only; never expose or commit** |
 | `GROQ_API_KEY` | Mock interviews, scenario insights, and AI reports | **Server-only** |
 | `GROQ_MODEL` | Optional model override for Groq requests | Server-only |
 | `RESEND_API_KEY` | Sending interview reminder emails | **Server-only** |
 | `NEXT_PUBLIC_APP_URL` | Cron callback URL for reminders | Public application configuration |
 | `SEED_USER_ID` | Dashboard seed script only | Local shell variable |
+| `ALLOW_DEV_SEED` | Sample content seed only; must be `true` in the shell for that run (ignored in `.env` files) | Local shell variable |
 
 Do not use the service-role key in browser code. Supabase client requests made with the anon key depend on Row Level Security policies. If you do not need AI or email functionality, those features will not work locally until their private variables are configured, but the rest of the application can still be developed.
 
@@ -103,8 +104,9 @@ Do not use the service-role key in browser code. Supabase client requests made w
    15. `scripts/add_readiness_breakdown.sql`
    16. `scripts/add_daily_xp_to_user_ai_reports.sql`
    17. `scripts/update_leaderboard_categories.sql`
+   18. `scripts/add_content_display_columns.sql`
 
-   The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies. These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges.
+   The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies; `add_content_display_columns.sql` adds the lesson and challenge columns that the lesson view and challenge pages read (`lessons.explanation`, deadlock `resource_graph`/`explanation`, scheduling `algorithm_type`/`description`/`explanation`, memory `level_name`/`strategy_type`). These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges. Use the seed scripts below for local sample data.
 
 4. Confirm that the tables used by the feature you are changing exist and that its RLS policies allow the intended authenticated user access.
 5. For local sample data, run the collection seed after the `collections` table exists:
@@ -121,6 +123,28 @@ Do not use the service-role key in browser code. Supabase client requests made w
    ```
 
    The dashboard seed uses `SUPABASE_SERVICE_ROLE_KEY`, bypasses RLS, and must only be run against a development project.
+
+7. To load sample learning and challenge content (three scenarios with modules, lessons and quizzes, plus levels for Deadlock Rescue, Cycle Master, Memory Grid, Memory Allocation, OS Speed Run and Protocol Fall), make sure these scripts have run first:
+
+   - `scripts/create_learning_tables.sql`
+   - `scripts/create_challenge_tables.sql`
+   - `scripts/add_content_display_columns.sql`
+
+   Then run the seed from the repository root with `ALLOW_DEV_SEED` set in the shell for that run:
+
+   ```powershell
+   $env:ALLOW_DEV_SEED = "true"
+   npm run seed:sample
+   Remove-Item Env:ALLOW_DEV_SEED
+   ```
+
+   ```bash
+   ALLOW_DEV_SEED=true npm run seed:sample
+   ```
+
+   The script reads `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the shell, `.env.local` or `.env` (loading the files needs Node.js 20.12 or newer, otherwise set them in the shell). It uses the service-role key and bypasses RLS, so only point it at a development project. It refuses to run without `ALLOW_DEV_SEED=true` in the shell (the flag is ignored in `.env` files) or when `NODE_ENV=production`, and it never prints keys.
+
+   Before writing anything it checks that the tables and columns above exist. It then inserts only the rows that are missing, matched by a natural key (title inside the parent scenario or module, question for quizzes, level name for deadlock levels, category and task for OS tasks), and prints inserted and skipped counts per table. Existing rows are never updated or deleted, so it is safe to rerun and keeps your own edits. If you rename a seeded row, the next run adds the original one again.
 
 ## Install and Run
 
@@ -141,6 +165,7 @@ Available npm scripts:
 | `npm run lint` | Run ESLint |
 | `npm run build` | Create a production build and run Next.js validation |
 | `npm run start` | Serve a completed production build |
+| `npm run seed:sample` | Insert missing sample scenarios and challenge levels into a development project (needs `ALLOW_DEV_SEED=true`) |
 
 ## Make Changes
 
