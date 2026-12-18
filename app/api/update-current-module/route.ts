@@ -1,14 +1,9 @@
-import { createClient } from "@supabase/supabase-js";
+import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { NextRequest, NextResponse } from "next/server";
-
-// Service role client for server-side operations (bypasses RLS)
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ""
-);
 
 export async function POST(req: NextRequest) {
   try {
+    const supabaseAdmin = createSupabaseAdminClient();
     const { userId, moduleName, modulePath } = await req.json();
 
     if (!userId || !moduleName || !modulePath) {
