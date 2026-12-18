@@ -289,7 +289,12 @@ export default function KernelDuel() {
   }, [questions]);
 
   async function fetchRooms() {
-    const { data } = await supabase.from("duel_rooms").select("*").eq("status", "waiting").order("created_at", { ascending: false });
+    const { data } = await supabase
+      .from("duel_rooms")
+      .select("*")
+      .eq("status", "waiting")
+      .not("host_user_id", "is", null)
+      .order("created_at", { ascending: false });
     if (data) setActiveRooms(data);
   }
 
@@ -311,7 +316,22 @@ export default function KernelDuel() {
   }, []);
 
   async function createServer() {
-    const { data, error } = await supabase.from("duel_rooms").insert([{ host_name: generateHostName(), status: "waiting" }]).select();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) return alert("Sign in to create a room.");
+
+    const { data, error } = await supabase
+      .from("duel_rooms")
+      .insert([
+        {
+          host_name: generateHostName(),
+          host_user_id: user.id,
+          status: "waiting",
+        },
+      ])
+      .select();
     if (error) return alert(error.message);
     if (data?.[0]) {
       setRole("P1");
@@ -321,9 +341,25 @@ export default function KernelDuel() {
   }
 
   async function joinServer(roomId) {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) return alert("Sign in to join a room.");
+
+    const { data, error } = await supabase
+      .from("duel_rooms")
+      .update({ guest_user_id: user.id, status: "playing" })
+      .eq("id", roomId)
+      .eq("status", "waiting")
+      .is("guest_user_id", null)
+      .select("id")
+      .maybeSingle();
+    if (error) return alert(error.message);
+    if (!data) return alert("This room is no longer available.");
+
     setRole("P2");
     setGameState("playing");
-    await supabase.from("duel_rooms").update({ status: "playing" }).eq("id", roomId);
     initializeRealtime(roomId, "P2");
   }
 

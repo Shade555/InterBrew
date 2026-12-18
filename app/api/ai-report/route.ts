@@ -1,21 +1,54 @@
 import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { Groq } from "groq-sdk";
 import { NextRequest, NextResponse } from "next/server";
+import { authenticateRequest } from "@/lib/supabaseServerAuth";
 
 export async function POST(req: NextRequest) {
   try {
+    const authenticated = await authenticateRequest(req);
+    if (!authenticated) {
+      return NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+    const { userId: requestedUserId, forceRefresh, readinessScore } = body;
+    if (
+      requestedUserId !== undefined &&
+      requestedUserId !== authenticated.user.id
+    ) {
+      return NextResponse.json(
+        { error: "User ID does not match authenticated user" },
+        { status: 403 }
+      );
+    }
+    if (
+      (forceRefresh !== undefined && typeof forceRefresh !== "boolean") ||
+      (readinessScore !== undefined &&
+        (typeof readinessScore !== "number" ||
+          !Number.isFinite(readinessScore) ||
+          readinessScore < 0 ||
+          readinessScore > 100))
+    ) {
+      return NextResponse.json(
+        { error: "Invalid report options" },
+        { status: 400 }
+      );
+    }
+
     const supabaseAdmin = createSupabaseAdminClient();
     const groq = new Groq({
       apiKey: process.env.GROQ_API_KEY,
     });
-    const { userId, forceRefresh, readinessScore } = await req.json();
-
-    if (!userId) {
-      return NextResponse.json(
-        { error: "User ID required" },
-        { status: 400 }
-      );
-    }
+    const userId = authenticated.user.id;
 
     // Check if we have a recent cached report (less than 7 days old)
     // Skip cache check if forceRefresh is true
@@ -174,7 +207,11 @@ Be encouraging but honest. Consider that:
     }
 
     const parsed = JSON.parse(jsonMatch[0]);
-    const score = Math.min(100, Math.max(0, parseInt(parsed.score)));
+    const parsedScore = Number(parsed.score);
+    if (!Number.isFinite(parsedScore) || typeof parsed.recommendation !== "string") {
+      throw new Error("Invalid AI report response");
+    }
+    const score = Math.min(100, Math.max(0, Math.round(parsedScore)));
     const recommendation = parsed.recommendation;
 
     // Store the new report in database for 7-day cache

@@ -9,50 +9,17 @@ DROP POLICY IF EXISTS select_collection_resources ON public.collection_resources
 DROP POLICY IF EXISTS insert_collection_resources ON public.collection_resources;
 DROP POLICY IF EXISTS update_collection_resources ON public.collection_resources;
 DROP POLICY IF EXISTS delete_collection_resources ON public.collection_resources;
+DROP POLICY IF EXISTS "Authenticated users can read collection resources" ON public.collection_resources;
 
--- 3) Allow reads for authenticated users
+-- Resource content is shared, but personal notes belong in user_module_meta.
+REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLE public.collection_resources
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT (id, module_id, type, url, content, created_at)
+  ON TABLE public.collection_resources TO anon, authenticated;
+
+-- 3) Allow public reads of shared resource content
 CREATE POLICY select_collection_resources
 ON public.collection_resources
 FOR SELECT
-TO authenticated
+TO anon, authenticated
 USING (true);
-
--- 4) Allow insert/update/delete for authenticated users
-CREATE POLICY insert_collection_resources
-ON public.collection_resources
-FOR INSERT
-TO authenticated
-WITH CHECK (true);
-
-CREATE POLICY update_collection_resources
-ON public.collection_resources
-FOR UPDATE
-TO authenticated
-USING (true)
-WITH CHECK (true);
-
-CREATE POLICY delete_collection_resources
-ON public.collection_resources
-FOR DELETE
-TO authenticated
-USING (true);
-
--- Optional local/testing-only access for anon:
--- CREATE POLICY select_collection_resources_anon
--- ON public.collection_resources
--- FOR SELECT
--- TO anon
--- USING (true);
---
--- CREATE POLICY insert_collection_resources_anon
--- ON public.collection_resources
--- FOR INSERT
--- TO anon
--- WITH CHECK (true);
---
--- CREATE POLICY update_collection_resources_anon
--- ON public.collection_resources
--- FOR UPDATE
--- TO anon
--- USING (true)
--- WITH CHECK (true);

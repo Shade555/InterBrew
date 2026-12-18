@@ -59,6 +59,7 @@ GROQ_MODEL=llama-3.3-70b-versatile
 # Required by email reminder routes
 RESEND_API_KEY=your-resend-api-key
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+CRON_SECRET=generate-a-long-random-secret
 
 # Only required when running the seed scripts
 SUPABASE_SERVICE_ROLE_KEY=your-server-only-service-role-key
@@ -76,6 +77,7 @@ Variable usage:
 | `GROQ_MODEL` | Optional model override for Groq requests | Server-only |
 | `RESEND_API_KEY` | Sending interview reminder emails | **Server-only** |
 | `NEXT_PUBLIC_APP_URL` | Cron callback URL for reminders | Public application configuration |
+| `CRON_SECRET` | Authorizing scheduled email reminder requests | **Server-only; use a long random value** |
 | `SEED_USER_ID` | Dashboard seed script only | Local shell variable |
 | `ALLOW_DEV_SEED` | Sample content seed only; must be `true` in the shell for that run (ignored in `.env` files) | Local shell variable |
 | `RLS_TEST_DEV_PROJECT` | RLS integration tests only; set to `1` to confirm the keys belong to a development project | Local shell variable |
@@ -109,7 +111,9 @@ Do not use the service-role key in browser code. Supabase client requests made w
    18. `scripts/update_leaderboard_categories.sql`
    19. `scripts/add_content_display_columns.sql`
 
-   The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies; `add_content_display_columns.sql` adds the lesson and challenge columns that the lesson view and challenge pages read (`lessons.explanation`, deadlock `resource_graph`/`explanation`, scheduling `algorithm_type`/`description`/`explanation`, memory `level_name`/`strategy_type`). These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges. Use the seed scripts below for local sample data.
+   The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies. `scripts/add_content_display_columns.sql` adds the lesson and challenge columns that the lesson view and challenge pages read (`lessons.explanation`, deadlock `resource_graph`/`explanation`, scheduling `algorithm_type`/`description`/`explanation`, memory `level_name`/`strategy_type`). These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges. Use the seed scripts below for local sample data.
+   `scripts/create_dashboard_table.sql` also enables row-level security and restricts dashboard reads, inserts, and updates to the signed-in user's row. Existing projects should rerun this script to apply the policies.
+   `scripts/create_collection_resources_policies.sql` makes shared collection resources read-only to browser roles; personal notes are stored in the signed-in user's `user_module_meta` row.
 
 4. Confirm that the tables used by the feature you are changing exist and that its RLS policies allow the intended authenticated user access. The profile and dashboard policies can be checked with `npm run test:rls` (see [RLS Integration Tests](#rls-integration-tests)).
 5. For local sample data, run the collection seed after the `collections` table exists:
@@ -244,7 +248,7 @@ Deleting the users also removes their `profiles` and `user_dashboard` rows throu
 - **Invalid Supabase URL/key:** confirm the values come from the correct Supabase project and that the URL starts with `https://`.
 - **Unauthorized database request:** check that the user is authenticated and the relevant RLS policy exists; do not solve this by exposing the service-role key.
 - **AI route failure:** confirm `GROQ_API_KEY` is present and restart the dev server after changing `.env.local`.
-- **Email route failure:** confirm `RESEND_API_KEY`, `NEXT_PUBLIC_APP_URL`, and a verified Resend sender configuration.
+- **Email route failure:** confirm `RESEND_API_KEY`, `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, and a verified Resend sender configuration.
 - **RLS test failure on `user_dashboards`:** check that `scripts/create_user_dashboards_policies.sql` has been run on the project.
 - **Seed script failure:** run it from the repository root, confirm the target table exists, and verify that the service-role key is for the same Supabase project.
 - **Build failure after changing environment code:** remember that server-only variables must not be referenced from client components.

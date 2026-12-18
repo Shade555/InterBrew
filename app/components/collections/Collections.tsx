@@ -782,7 +782,7 @@ export default function Collections({
           try {
             const { data: resourcesData, error: resourcesErr } = await supabase
               .from("collection_resources")
-              .select("module_id, type, url, content, note")
+              .select("module_id, type, url, content")
               .in("module_id", moduleIds);
             if (resourcesErr) throw resourcesErr;
 
@@ -793,7 +793,6 @@ export default function Collections({
                 type: string;
                 url: string;
                 content?: string | null;
-                note?: string | null;
               }) => {
                 if (!resourceLookup[r.module_id])
                   resourceLookup[r.module_id] = {};
@@ -808,10 +807,6 @@ export default function Collections({
                 if (typeof r.url === "string" && r.url.trim()) {
                   resourceLookup[r.module_id].youtube = r.url;
                   resourceLookup[r.module_id].doc = r.url;
-                }
-
-                if (typeof r.note === "string") {
-                  resourceLookup[r.module_id].note = r.note;
                 }
               },
             );
@@ -935,19 +930,37 @@ export default function Collections({
           try {
             const { data: metaData, error: metaErr } = await supabase
               .from("user_module_meta")
-              .select("module_id, is_revision")
+              .select("module_id, is_revision, note")
               .eq("user_id", currentUserId)
               .in("module_id", moduleIds);
             if (metaErr) throw metaErr;
 
             const revisions: Record<string, boolean> = {};
             (metaData ?? []).forEach(
-              (row: { module_id: string; is_revision: boolean }) => {
+              (row: {
+                module_id: string;
+                is_revision: boolean;
+                note: string | null;
+              }) => {
                 revisions[row.module_id] = !!row.is_revision;
               },
             );
             if (active) {
               setRevisionMap(revisions);
+              setResourcesMap((prev) => {
+                const updated = { ...prev };
+                (metaData ?? []).forEach(
+                  (row: { module_id: string; note: string | null }) => {
+                    if (row.note !== null) {
+                      updated[row.module_id] = {
+                        ...(updated[row.module_id] || {}),
+                        note: row.note,
+                      };
+                    }
+                  },
+                );
+                return updated;
+              });
             }
           } catch (err) {
             console.warn("Failed to load revision data:", err);
@@ -1344,9 +1357,19 @@ export default function Collections({
     if (userId) {
       const updateCurrentModule = async () => {
         try {
+          const {
+            data: { session },
+            error: sessionError,
+          } = await supabase.auth.getSession();
+          if (sessionError) throw sessionError;
+          if (!session) throw new Error("Not signed in");
+
           const response = await fetch("/api/update-current-module", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
             body: JSON.stringify({
               userId,
               moduleName: problem,
@@ -1355,7 +1378,8 @@ export default function Collections({
           });
 
           if (!response.ok) {
-            throw new Error(`Request failed with status ${response.status}`);
+            const errorData = await response.json();
+            throw new Error(errorData.error || "Failed to update current module");
           }
         } catch (err) {
           console.error("Failed to update current collection module:", err);
@@ -1490,30 +1514,24 @@ export default function Collections({
 
   async function saveNoteToResource() {
     if (!notePopup) return;
+    if (!userId) {
+      setNoteSaveError("Sign in to save notes.");
+      return;
+    }
     const trimmedNote = notePopup.note.trim();
     setIsSavingNote(true);
     setNoteSaveError("");
 
     try {
-      const { data: updatedRows, error: updateErr } = await supabase
-        .from("collection_resources")
-        .update({ note: trimmedNote })
-        .eq("module_id", notePopup.moduleId)
-        .select("id");
-      if (updateErr) throw updateErr;
-
-      if (!updatedRows || updatedRows.length === 0) {
-        const { error: insertErr } = await supabase
-          .from("collection_resources")
-          .insert({
-            module_id: notePopup.moduleId,
-            type: "doc",
-            note: trimmedNote,
-            url: "",
-            content: null,
-          });
-        if (insertErr) throw insertErr;
-      }
+      const { error } = await supabase.from("user_module_meta").upsert(
+        {
+          user_id: userId,
+          module_id: notePopup.moduleId,
+          note: trimmedNote,
+        },
+        { onConflict: "user_id,module_id" },
+      );
+      if (error) throw error;
 
       setResourcesMap((prev) => ({
         ...prev,
@@ -1525,7 +1543,7 @@ export default function Collections({
 
       setNotePopup(null);
     } catch (err) {
-      console.error("Failed to save note in collection_resources:", err);
+      console.error("Failed to save personal module note:", err);
       const message =
         err instanceof Error
           ? err.message

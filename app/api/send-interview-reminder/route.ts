@@ -1,8 +1,26 @@
 import { Resend } from 'resend';
 import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 
 export async function POST(request: NextRequest) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    return NextResponse.json(
+      { error: 'Reminder job is not configured' },
+      { status: 503 }
+    );
+  }
+
+  const expectedAuthorization = Buffer.from(`Bearer ${cronSecret}`);
+  const authorization = Buffer.from(request.headers.get('authorization') || '');
+  if (
+    authorization.length !== expectedAuthorization.length ||
+    !timingSafeEqual(authorization, expectedAuthorization)
+  ) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const supabase = createSupabaseAdminClient();
 
