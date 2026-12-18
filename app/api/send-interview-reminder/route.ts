@@ -1,13 +1,7 @@
 import { Resend } from 'resend';
-import { createClient } from '@supabase/supabase-js';
+import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
-
-const resend = new Resend(process.env.RESEND_API_KEY);
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 export async function POST(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
@@ -28,6 +22,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const supabase = createSupabaseAdminClient();
+
+    if (!process.env.RESEND_API_KEY) {
+      throw new Error(
+        "Missing RESEND_API_KEY. Add it to .env.local to enable email reminders."
+      );
+    }
+
+    const resend = new Resend(process.env.RESEND_API_KEY);
     // Get today's date in multiple formats to handle timezone issues
     const today = new Date();
     const todayUTC = today.toISOString().split('T')[0]; // YYYY-MM-DD UTC

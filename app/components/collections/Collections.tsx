@@ -23,6 +23,18 @@ type ModuleItem = {
   content?: string | null;
 };
 
+type CollectionModuleRow = {
+  id: string;
+  title: string;
+  difficulty: "Easy" | "Medium" | "Difficult";
+  section_key: string;
+  section_id: string | null;
+  completed?: boolean | null;
+  content?: string | null;
+  order_number: number;
+  collection_sections?: Array<{ section_key?: string }>;
+};
+
 type BadgeItem = {
   id?: string;
   label: string;
@@ -559,6 +571,7 @@ export default function Collections({
   const [certAnim, setCertAnim] = useState<string | null>(null);
   const router = useRouter();
   const [dataError, setDataError] = useState<string>("");
+  const [requestWarning, setRequestWarning] = useState("");
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [youtubePopup, setYoutubePopup] = useState<{
     url: string;
@@ -708,8 +721,8 @@ export default function Collections({
           },
         );
 
-        let modulesData: any[] | null = null;
-        let modulesErr: any = null;
+        let modulesData: CollectionModuleRow[] | null = null;
+        let modulesErr: unknown = null;
 
         // Fetch collection modules
         ({ data: modulesData, error: modulesErr } = await supabase
@@ -734,33 +747,21 @@ export default function Collections({
         if (modulesErr) throw modulesErr;
 
         const sortableModules = (modulesData ?? [])
-          .map(
-            (m: {
-              id: string;
-              title: string;
-              difficulty: "Easy" | "Medium" | "Difficult";
-              section_key: string;
-              section_id: string | null;
-              completed?: boolean | null;
-              content?: string | null;
-              order_number: number;
-              collection_sections?: Array<{ section_key?: string }>;
-            }) => {
-              const relatedSectionKey = Array.isArray(m.collection_sections)
-                ? m.collection_sections[0]?.section_key
-                : undefined;
-              return {
-                id: m.id,
-                name: m.title,
-                difficulty: m.difficulty,
-                sectionKey: m.section_key || relatedSectionKey || "unassigned",
-                sectionId: m.section_id || undefined,
-                completed: !!m.completed,
-                content: m.content || null,
-                orderNumber: m.order_number,
-              };
-            },
-          )
+          .map((m) => {
+            const relatedSectionKey = Array.isArray(m.collection_sections)
+              ? m.collection_sections[0]?.section_key
+              : undefined;
+            return {
+              id: m.id,
+              name: m.title,
+              difficulty: m.difficulty,
+              sectionKey: m.section_key || relatedSectionKey || "unassigned",
+              sectionId: m.section_id || undefined,
+              completed: !!m.completed,
+              content: m.content || null,
+              orderNumber: m.order_number,
+            };
+          })
           .sort((a, b) => {
             const secA =
               sectionOrder.get(a.sectionKey) ?? Number.MAX_SAFE_INTEGER;
@@ -919,6 +920,11 @@ export default function Collections({
             if (active) setDoneMap(done);
           } catch (err) {
             console.warn("Failed to load progress data:", err);
+            if (active) {
+              setRequestWarning(
+                "Progress could not be loaded. Your collection is still available, but completion status may be out of date.",
+              );
+            }
           }
 
           try {
@@ -958,6 +964,11 @@ export default function Collections({
             }
           } catch (err) {
             console.warn("Failed to load revision data:", err);
+            if (active) {
+              setRequestWarning(
+                "Revision status could not be loaded. Your collection is still available.",
+              );
+            }
           }
         }
       } catch (err) {
@@ -977,6 +988,7 @@ export default function Collections({
 
   async function toggleDone(moduleId: string) {
     const next = !doneMap[moduleId];
+    const previous = !next;
     setDoneMap((prev) => ({ ...prev, [moduleId]: next }));
 
     if (!userId) return;
@@ -995,20 +1007,32 @@ export default function Collections({
           { onConflict: "user_id,module_id" },
         );
       if (error) throw error;
+    } catch (err) {
+      console.error("Failed to save completion:", err);
+      setDoneMap((prev) => ({ ...prev, [moduleId]: previous }));
+      setRequestWarning(
+        "Progress could not be saved. Your completion status has been restored; please try again.",
+      );
+      return;
+    }
 
+    try {
       const { error: moduleErr } = await supabase
         .from("collection_modules")
         .update({ completed: next })
         .eq("id", moduleId);
       if (moduleErr) throw moduleErr;
-
-      if (next) {
-        await unlockBadgeForCompletedSection(moduleId);
-      } else {
-        await revokeBadgeForSection(moduleId);
-      }
     } catch (err) {
-      console.error("Failed to save completion:", err);
+      console.warn("Failed to sync module completion:", err);
+      setRequestWarning(
+        "Your progress was saved, but the collection summary could not be synced.",
+      );
+    }
+
+    if (next) {
+      await unlockBadgeForCompletedSection(moduleId);
+    } else {
+      await revokeBadgeForSection(moduleId);
     }
   }
 
@@ -1042,11 +1066,13 @@ export default function Collections({
         .eq("id", userId)
         .maybeSingle();
 
-      const currentBadges: any[] = Array.isArray(profileData?.badges)
+      const currentBadges: Array<{ id?: string }> = Array.isArray(
+        profileData?.badges,
+      )
         ? profileData.badges
         : [];
       const filtered = currentBadges.filter(
-        (b: any) => b.id !== dbBadgeId && b.id !== fallbackId,
+        (badge) => badge.id !== dbBadgeId && badge.id !== fallbackId,
       );
 
       if (filtered.length !== currentBadges.length) {
@@ -1216,8 +1242,12 @@ export default function Collections({
         .eq("id", userId)
         .maybeSingle();
 
-      const currentBadges = profileData?.badges ?? [];
-      const badgeExists = currentBadges.some((b: any) => b.id === badgeId);
+      const currentBadges: Array<{ id?: string }> = Array.isArray(
+        profileData?.badges,
+      )
+        ? profileData.badges
+        : [];
+      const badgeExists = currentBadges.some((badge) => badge.id === badgeId);
 
       if (!badgeExists) {
         const newBadge = {
@@ -1254,7 +1284,7 @@ export default function Collections({
   }
 
   async function persistMeta(moduleId: string, nextRevision: boolean) {
-    if (!userId) return;
+    if (!userId) return true;
     try {
       const { error } = await supabase.from("user_module_meta").upsert(
         {
@@ -1265,15 +1295,39 @@ export default function Collections({
         { onConflict: "user_id,module_id" },
       );
       if (error) throw error;
+      return true;
     } catch (err) {
       console.error("Failed to save module meta:", err);
+      setRequestWarning(
+        "Revision status could not be saved. Please try again.",
+      );
+      return false;
     }
   }
 
   async function toggleRevision(moduleId: string) {
     const nextRevision = !revisionMap[moduleId];
     setRevisionMap((prev) => ({ ...prev, [moduleId]: nextRevision }));
-    await persistMeta(moduleId, nextRevision);
+    const saved = await persistMeta(moduleId, nextRevision);
+    if (!saved) {
+      setRevisionMap((prev) => ({ ...prev, [moduleId]: !nextRevision }));
+    }
+  }
+
+  async function saveLastActivity(activity: Record<string, string | null>) {
+    if (!userId) return;
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ last_activity: activity })
+        .eq("id", userId);
+      if (error) throw error;
+    } catch (err) {
+      console.error("Failed to save collection activity:", err);
+      setRequestWarning(
+        "Your activity could not be saved, but you can continue using collections.",
+      );
+    }
   }
 
   function startSolve(
@@ -1290,23 +1344,14 @@ export default function Collections({
     else if (problemDifficulty === "Difficult") setMockDifficulty("Advanced");
     else setMockDifficulty("Intermediate");
 
-    // Record last activity
-    if (userId && supabase) {
-      supabase
-        .from("profiles")
-        .update({
-          last_activity: {
-            type: "collection_problem",
-            label: problem,
-            module_id: moduleId,
-            section_key: sectionKey ?? null,
-            section_title: sectionTitle ?? null,
-            updated_at: new Date().toISOString(),
-          },
-        })
-        .eq("id", userId)
-        .then(() => {});
-    }
+    void saveLastActivity({
+      type: "collection_problem",
+      label: problem,
+      module_id: moduleId,
+      section_key: sectionKey ?? null,
+      section_title: sectionTitle ?? null,
+      updated_at: new Date().toISOString(),
+    });
 
     // Update current module in dashboard via API
     if (userId) {
@@ -1337,10 +1382,13 @@ export default function Collections({
             throw new Error(errorData.error || "Failed to update current module");
           }
         } catch (err) {
-          console.error("Failed to update current module:", err);
+          console.error("Failed to update current collection module:", err);
+          setRequestWarning(
+            "Your current module could not be synced to the dashboard, but you can continue practicing.",
+          );
         }
       };
-      updateCurrentModule();
+      void updateCurrentModule();
     }
   }
 
@@ -1362,22 +1410,13 @@ export default function Collections({
     setTopic(sectionTopic);
     setMockDifficulty("Intermediate");
 
-    // Record last activity
-    if (userId && supabase) {
-      supabase
-        .from("profiles")
-        .update({
-          last_activity: {
-            type: "collection_mock",
-            label: `${sectionTitle ?? sectionTopic} Mock Interview`,
-            section_key: sectionTopic,
-            section_title: sectionTitle ?? sectionTopic,
-            updated_at: new Date().toISOString(),
-          },
-        })
-        .eq("id", userId)
-        .then(() => {});
-    }
+    void saveLastActivity({
+      type: "collection_mock",
+      label: `${sectionTitle ?? sectionTopic} Mock Interview`,
+      section_key: sectionTopic,
+      section_title: sectionTitle ?? sectionTopic,
+      updated_at: new Date().toISOString(),
+    });
   }
 
   function pickRandomProblem() {
@@ -1853,6 +1892,21 @@ export default function Collections({
             </div>
 
             <div className="rounded-2xl border border-amber-500/30 bg-[#2a1b14] px-5 py-4">
+              {requestWarning && (
+                <div
+                  role="alert"
+                  className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-amber-400/30 bg-amber-950/40 px-3 py-2 text-xs text-amber-200"
+                >
+                  <p>{requestWarning}</p>
+                  <button
+                    type="button"
+                    onClick={() => setRequestWarning("")}
+                    className="shrink-0 text-amber-100 underline underline-offset-2"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               {dataError && (
                 <p className="mb-3 text-xs text-rose-300">
                   Could not load some collection data: {dataError}
