@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed:sample": "node scripts/seed_sample_content.js"
+    "seed:sample": "node scripts/seed_sample_content.js",
+    "test:rls": "node --test tests/rls/profile-dashboard-rls.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
