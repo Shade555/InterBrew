@@ -59,6 +59,8 @@ npm run lint
 npm run build
 ```
 
+Optionally, run `npm run test:rls` to check profile and dashboard database access policies. This database-backed check creates and deletes test users, so run it only against a development Supabase project. See [RLS Integration Tests](CONTRIBUTING.md#rls-integration-tests) for environment setup and safety instructions.
+
 ## Project Structure
 
 ```text
