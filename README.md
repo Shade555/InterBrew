@@ -67,6 +67,7 @@ components/          Reusable UI components
 lib/                 Shared services, scoring, Supabase, and utilities
 public/               Images, fonts, audio, and other static assets
 scripts/              Database migrations and seed scripts
+tests/                Database access-policy integration tests; tests/rls/ contains profile and dashboard RLS tests
 voice-assistant/     Voice-assistant TypeScript configuration
 ```
 
