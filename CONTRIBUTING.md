@@ -108,7 +108,9 @@ Do not use the service-role key in browser code. Supabase client requests made w
    15. `scripts/add_streak_column.sql`
    16. `scripts/add_readiness_breakdown.sql`
    17. `scripts/add_daily_xp_to_user_ai_reports.sql`
-   18. `scripts/update_leaderboard_categories.sql`
+   18. `scripts/update_leaderboard_categories.sql` (creates the companies table and
+       leaderboard company_id prerequisite, and adds the explicit public display name
+       column used by the leaderboard view)
    19. `scripts/add_content_display_columns.sql`
 
    The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies. `scripts/add_content_display_columns.sql` adds the lesson and challenge columns that the lesson view and challenge pages read (`lessons.explanation`, deadlock `resource_graph`/`explanation`, scheduling `algorithm_type`/`description`/`explanation`, memory `level_name`/`strategy_type`). These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges. Use the seed scripts below for local sample data.

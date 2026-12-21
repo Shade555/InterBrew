@@ -6,6 +6,20 @@ ADD COLUMN IF NOT EXISTS badges INTEGER DEFAULT 0,
 ADD COLUMN IF NOT EXISTS certificates INTEGER DEFAULT 0,
 ADD COLUMN IF NOT EXISTS xp INTEGER DEFAULT 0;
 
+-- The leaderboard view also uses a company. Create the prerequisite table
+-- and column here so this migration works on a fresh database.
+CREATE TABLE IF NOT EXISTS public.companies (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL
+);
+
+ALTER TABLE public.leaderboard
+ADD COLUMN IF NOT EXISTS company_id uuid
+REFERENCES public.companies(id);
+
+ALTER TABLE public.profiles
+ADD COLUMN IF NOT EXISTS public_display_name text;
+
 -- Create index for faster filtering
 CREATE INDEX IF NOT EXISTS idx_leaderboard_category_year_month 
 ON public.leaderboard(category, year, month, total_score DESC);
@@ -20,7 +34,7 @@ WITH (security_invoker = false) AS
 SELECT
   l.id,
   l.user_id,
-  p.full_name as user_name,
+  p.public_display_name as user_name,
   c.name as company,
   l.category,
   l.total_score as score,

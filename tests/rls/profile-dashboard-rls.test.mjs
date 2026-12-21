@@ -109,6 +109,7 @@ async function seedRows(user, counterValue) {
       id: user.id,
       email: user.email,
       full_name: `RLS test ${user.label} ${runId}`,
+      public_display_name: `Public RLS test ${user.label} ${runId}`,
       xp: counterValue,
     },
     user_dashboards: { user_id: user.id, streak: counterValue },
@@ -422,9 +423,10 @@ describe("profile, dashboard, and leaderboard RLS", { skip: skipReason, timeout:
         .eq("user_id", users.a.id);
       assert.equal(error, null, describeError(error));
       assert.deepEqual(data, [
-        { user_id: users.a.id, user_name: `RLS test a ${runId}` },
+        { user_id: users.a.id, user_name: `Public RLS test a ${runId}` },
       ]);
       assert.notEqual(data[0].user_name, users.a.email);
+      assert.notEqual(data[0].user_name, `RLS test a ${runId}`);
     });
 
     test("authenticated requests can read the public display name", async () => {
@@ -434,9 +436,10 @@ describe("profile, dashboard, and leaderboard RLS", { skip: skipReason, timeout:
         .eq("user_id", users.a.id);
       assert.equal(error, null, describeError(error));
       assert.deepEqual(data, [
-        { user_id: users.a.id, user_name: `RLS test a ${runId}` },
+        { user_id: users.a.id, user_name: `Public RLS test a ${runId}` },
       ]);
       assert.notEqual(data[0].user_name, users.a.email);
+      assert.notEqual(data[0].user_name, `RLS test a ${runId}`);
     });
   });
 
