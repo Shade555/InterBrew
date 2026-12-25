@@ -10,6 +10,7 @@ export default function SettingsCard() {
   const [role, setRole] = useState("");
   const [domain, setDomain] = useState("");
   const [fullName, setFullName] = useState("");
+  const [publicDisplayName, setPublicDisplayName] = useState("");
   const [loading, setLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [userLoading, setUserLoading] = useState(true);
@@ -41,7 +42,7 @@ export default function SettingsCard() {
           // Fetch profile data
           const { data: profileData, error } = await supabase
             .from("profiles")
-            .select("role, domain, full_name")
+            .select("role, domain, full_name, public_display_name")
             .eq("id", data.user.id)
             .single();
 
@@ -54,6 +55,7 @@ export default function SettingsCard() {
             setRole(profileData.role || "");
             setDomain(profileData.domain || "");
             if (profileData.full_name) setFullName(profileData.full_name);
+            if (profileData.public_display_name) setPublicDisplayName(profileData.public_display_name);
           }
         }
       } catch (err) {
@@ -97,6 +99,7 @@ export default function SettingsCard() {
           role,
           domain,
           full_name: fullName,
+          public_display_name: publicDisplayName.trim() || null,
           updated_at: new Date().toISOString(),
         }, { onConflict: 'id' });
 
@@ -282,6 +285,23 @@ export default function SettingsCard() {
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Enter your name"
                 />
+              </div>
+
+              {/* Public Display Name */}
+              <div>
+                <label className="flex items-center gap-2 text-gray-400 text-xs mb-1.5">
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Public Display Name</span>
+                </label>
+                <input
+                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-green-500/50 focus:ring-1 focus:ring-green-500/50 transition-all text-sm"
+                  value={publicDisplayName}
+                  onChange={(e) => setPublicDisplayName(e.target.value)}
+                  placeholder="Name shown on the leaderboard"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  This name is visible to anonymous visitors. Leave it blank to remain unnamed.
+                </p>
               </div>
 
               {/* Role */}

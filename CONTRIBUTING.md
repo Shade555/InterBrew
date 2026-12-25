@@ -108,7 +108,9 @@ Do not use the service-role key in browser code. Supabase client requests made w
    15. `scripts/add_streak_column.sql`
    16. `scripts/add_readiness_breakdown.sql`
    17. `scripts/add_daily_xp_to_user_ai_reports.sql`
-   18. `scripts/update_leaderboard_categories.sql`
+   18. `scripts/update_leaderboard_categories.sql` (creates the companies table and
+       leaderboard company_id prerequisite, and adds the explicit public display name
+       column used by the leaderboard view)
    19. `scripts/add_content_display_columns.sql`
 
    The first four schema scripts create the application tables that were previously referenced by the codebase but had no repository schema script. The remaining scripts apply existing incremental migrations and policies. `scripts/add_content_display_columns.sql` adds the lesson and challenge columns that the lesson view and challenge pages read (`lessons.explanation`, deadlock `resource_graph`/`explanation`, scheduling `algorithm_type`/`description`/`explanation`, memory `level_name`/`strategy_type`). These scripts create the tables and columns required by the current application, but they do not seed learning content, collection content, challenge rows, or badges. Use the seed scripts below for local sample data.
@@ -196,18 +198,19 @@ Run `npm run lint` after each logical change. Run `npm run build` before opening
 
 ### RLS Integration Tests
 
-`npm run test:rls` runs `tests/rls/profile-dashboard-rls.test.mjs` with the built-in Node.js test runner. It checks the Row Level Security policies on `public.profiles`, `public.user_dashboards`, and `public.user_dashboard` through the same Supabase API the app uses:
+`npm run test:rls` runs `tests/rls/profile-dashboard-rls.test.mjs` with the built-in Node.js test runner. It checks the Row Level Security policies on `public.profiles`, `public.user_dashboards`, `public.user_dashboard`, and `public.leaderboard_view` through the same Supabase API the app uses:
 
 - a signed-in user can read and update their own profile and dashboard rows
 - a user cannot read, update, insert, or delete another user's profile or dashboard rows
 - requests without a session get no rows back and cannot write
 - a forged access token is rejected
+- anonymous and authenticated requests can read only the public leaderboard display name
 
 The suite creates real Auth users, so only run it against a development Supabase project, never against production.
 
 **Setup**
 
-1. Use a development Supabase project where the scripts in [Set Up Supabase](#set-up-supabase) have been run. The tests need at least `scripts/create_learning_tables.sql`, `scripts/create_dashboard_table.sql`, `scripts/create_legacy_user_dashboard.sql`, and `scripts/create_user_dashboards_policies.sql`.
+1. Use a development Supabase project where the scripts in [Set Up Supabase](#set-up-supabase) have been run. The tests need at least `scripts/create_learning_tables.sql`, `scripts/create_challenge_tables.sql`, `scripts/create_dashboard_table.sql`, `scripts/create_legacy_user_dashboard.sql`, `scripts/create_user_dashboards_policies.sql`, and `scripts/update_leaderboard_categories.sql`.
 2. Set the variables in your shell and run the suite. The test runner does not read `.env.local`, so keys are never picked up by accident:
 
    ```powershell

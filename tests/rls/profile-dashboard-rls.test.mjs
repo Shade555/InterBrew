@@ -1,6 +1,6 @@
 // Integration tests for the Row Level Security policies on public.profiles,
-// public.user_dashboards (main dashboard UI) and public.user_dashboard
-// (legacy table used by the API routes).
+// public.user_dashboards (main dashboard UI), public.user_dashboard
+// (legacy table used by the API routes), and public.leaderboard_view.
 //
 // The suite talks to a real Supabase project. It creates two throwaway users
 // with the service-role key, signs in as each of them with the anon key and
@@ -58,6 +58,7 @@ const TABLES = {
 };
 
 const DASHBOARD_TABLES = ["user_dashboards", "user_dashboard"];
+const LEADERBOARD_TEST_PERIOD = { month: 12, year: 2026 };
 
 // PostgREST "table not in schema cache" and Postgres "undefined table"
 const MISSING_TABLE_CODES = ["PGRST205", "42P01"];
@@ -104,7 +105,13 @@ async function createTestUser(label) {
 
 async function seedRows(user, counterValue) {
   const rows = {
-    profiles: { id: user.id, email: user.email, full_name: `RLS test ${user.label}`, xp: counterValue },
+    profiles: {
+      id: user.id,
+      email: user.email,
+      full_name: `RLS test ${user.label} ${runId}`,
+      public_display_name: `Public RLS test ${user.label} ${runId}`,
+      xp: counterValue,
+    },
     user_dashboards: { user_id: user.id, streak: counterValue },
     user_dashboard: { user_id: user.id, xp: counterValue },
   };
@@ -114,6 +121,21 @@ async function seedRows(user, counterValue) {
     if (error) {
       throw new Error(`could not seed ${table} for ${user.label}: ${describeError(error)} (${tableHint(table)})`);
     }
+  }
+
+  const { error: leaderboardError } = await admin.from("leaderboard").insert({
+    user_id: user.id,
+    total_score: counterValue,
+    challenges_completed: counterValue,
+    accuracy: 100,
+    category: "XP",
+    xp: counterValue,
+    ...LEADERBOARD_TEST_PERIOD,
+  });
+  if (leaderboardError) {
+    throw new Error(
+      `could not seed leaderboard for ${user.label}: ${describeError(leaderboardError)} (check scripts/update_leaderboard_categories.sql)`,
+    );
   }
 }
 
@@ -144,6 +166,14 @@ async function cleanup() {
     if (error && !MISSING_TABLE_CODES.includes(error.code)) {
       problems.push(`${table}: ${describeError(error)}`);
     }
+  }
+
+  const { error: leaderboardError } = await admin
+    .from("leaderboard")
+    .delete()
+    .in("user_id", ids);
+  if (leaderboardError && !MISSING_TABLE_CODES.includes(leaderboardError.code)) {
+    problems.push(`leaderboard: ${describeError(leaderboardError)}`);
   }
 
   for (const user of pending) {
@@ -201,7 +231,7 @@ function forgeAccessToken(userId) {
   return `${header}.${payload}.${signature}`;
 }
 
-describe("profile and dashboard RLS", { skip: skipReason, timeout: 120_000 }, () => {
+describe("profile, dashboard, and leaderboard RLS", { skip: skipReason, timeout: 120_000 }, () => {
   before(async () => {
     admin = createClient(supabaseUrl, serviceRoleKey, clientOptions);
     anon = createClient(supabaseUrl, anonKey, clientOptions);
@@ -382,6 +412,34 @@ describe("profile and dashboard RLS", { skip: skipReason, timeout: 120_000 }, ()
         .upsert({ user_id: users.b.id, streak: 9999 }, { onConflict: "user_id" });
       assertRlsViolation(result, "upserting user b's dashboard");
       assert.deepEqual(await readAsAdmin("user_dashboards", users.b.id), [{ user_id: users.b.id, streak: 22 }]);
+    });
+  });
+
+  describe("leaderboard_view", () => {
+    test("anonymous requests can read the public display name", async () => {
+      const { data, error } = await anon
+        .from("leaderboard_view")
+        .select("user_id, user_name")
+        .eq("user_id", users.a.id);
+      assert.equal(error, null, describeError(error));
+      assert.deepEqual(data, [
+        { user_id: users.a.id, user_name: `Public RLS test a ${runId}` },
+      ]);
+      assert.notEqual(data[0].user_name, users.a.email);
+      assert.notEqual(data[0].user_name, `RLS test a ${runId}`);
+    });
+
+    test("authenticated requests can read the public display name", async () => {
+      const { data, error } = await users.b.client
+        .from("leaderboard_view")
+        .select("user_id, user_name")
+        .eq("user_id", users.a.id);
+      assert.equal(error, null, describeError(error));
+      assert.deepEqual(data, [
+        { user_id: users.a.id, user_name: `Public RLS test a ${runId}` },
+      ]);
+      assert.notEqual(data[0].user_name, users.a.email);
+      assert.notEqual(data[0].user_name, `RLS test a ${runId}`);
     });
   });
 
