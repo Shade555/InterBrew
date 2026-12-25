@@ -19,7 +19,7 @@ SELECT
   l.id,
   l.user_id,
   u.email as user_name,
-  c.name as company,
+  'Independent'::text as company,
   l.category,
   l.total_score as score,
   l.challenges_completed as challenges,
@@ -51,5 +51,4 @@ SELECT
   END as rank
 FROM
   public.leaderboard l
-  LEFT JOIN auth.users u ON u.id = l.user_id
-  LEFT JOIN public.companies c ON c.id = l.company_id;
+  LEFT JOIN auth.users u ON u.id = l.user_id;
