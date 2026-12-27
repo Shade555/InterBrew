@@ -1001,7 +1001,7 @@ export default function Dashboard() {
         <div className="dash-fade-up dash-d1 rounded-2xl border border-white/10 bg-[#111214] px-6 py-8 flex flex-col">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h2 className="text-base font-semibold text-zinc-100">
+              <h2 className="text-[17px] font-bold tracking-tight text-zinc-100">
                 AI Readiness Report
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
@@ -1223,7 +1223,7 @@ export default function Dashboard() {
             </>
           ) : (
             <>
-              <h3 className="text-lg font-semibold text-zinc-400 text-center sm:text-left">
+              <h3 className="text-[19px] font-bold tracking-tight text-zinc-300 text-center sm:text-left">
                 No active module. Start learning!
               </h3>
               <button
@@ -1533,7 +1533,7 @@ export default function Dashboard() {
 
       {/* Recommended Section */}
       <div className="dash-fade-up dash-d6 mt-6">
-        <h2 className="text-lg font-semibold text-zinc-100 mb-4">
+        <h2 className="text-[19px] font-bold tracking-tight text-zinc-100 mb-4">
           Recommended for you
         </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
