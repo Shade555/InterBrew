@@ -248,7 +248,7 @@ function Calendar() {
       ref={containerRef}
       className="relative rounded-2xl border border-white/10 bg-[#111214] p-4 text-white h-full"
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-3">
           <button
             onClick={prevMonth}
@@ -267,7 +267,7 @@ function Calendar() {
         <div className="text-xs text-zinc-400">Pending</div>
       </div>
 
-      <div className="grid grid-cols-7 gap-2 text-xs">
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2 text-xs">
         {["S", "M", "T", "W", "T", "F", "S"].map((d, idx) => (
           <div
             key={`${d}-${idx}`}
@@ -998,8 +998,8 @@ export default function Dashboard() {
       {/* Top Section: 2-Column Grid - AI Report (Left) and Quick Stats (Right) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 mb-4 auto-rows-max lg:auto-rows-fr">
         {/* Left Column - AI Readiness Report */}
-        <div className="dash-fade-up dash-d1 rounded-2xl border border-white/10 bg-[#111214] px-6 py-8 flex flex-col">
-          <div className="flex items-center justify-between mb-6">
+        <div className="dash-fade-up dash-d1 rounded-2xl border border-white/10 bg-[#111214] px-4 sm:px-6 py-6 sm:py-8 flex flex-col min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-base font-semibold text-zinc-100">
                 AI Readiness Report
@@ -1029,115 +1029,114 @@ export default function Dashboard() {
               </svg>
               Refresh
             </button>
-          </div>
+          </div>{loadingAiReport ? (
+  <div className="flex-1 flex flex-col items-center justify-center gap-3">
+    <div className="w-7 h-7 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
+    <p className="text-xs text-zinc-500">
+      Analysing your progress...
+    </p>
+  </div>
+) : (
+  <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+    <div className="relative shrink-0 w-32 h-32">
+      <svg width="128" height="128" viewBox="0 0 128 128">
+        <defs>
+          <linearGradient
+            id="ringGrad"
+            x1="0%"
+            y1="0%"
+            x2="100%"
+            y2="100%"
+          >
+            <stop offset="0%" stopColor="#10b981" />
+            <stop offset="100%" stopColor="#06b6d4" />
+          </linearGradient>
+        </defs>
 
-          {loadingAiReport ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-3">
-              <div className="w-7 h-7 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
-              <p className="text-xs text-zinc-500">
-                Analysing your progress...
-              </p>
-            </div>
-          ) : (
-            <div className="flex items-center gap-6">
-              {/* Score ring */}
-              <div className="relative shrink-0 w-32 h-32">
-                <svg width="128" height="128" viewBox="0 0 128 128">
-                  <defs>
-                    <linearGradient
-                      id="ringGrad"
-                      x1="0%"
-                      y1="0%"
-                      x2="100%"
-                      y2="100%"
-                    >
-                      <stop offset="0%" stopColor="#10b981" />
-                      <stop offset="100%" stopColor="#06b6d4" />
-                    </linearGradient>
-                  </defs>
-                  {/* Track */}
-                  <circle
-                    cx="64"
-                    cy="64"
-                    r="54"
-                    fill="none"
-                    stroke="rgba(255,255,255,0.06)"
-                    strokeWidth="10"
-                  />
-                  {/* Progress */}
-                  <circle
-                    cx="64"
-                    cy="64"
-                    r="54"
-                    fill="none"
-                    stroke="url(#ringGrad)"
-                    strokeWidth="10"
-                    strokeDasharray={`${(aiScore / 100) * 339.3} 339.3`}
-                    strokeLinecap="round"
-                    transform="rotate(-90 64 64)"
-                    className="transition-all duration-700"
-                    style={{
-                      animation:
-                        "ringDraw 0.9s cubic-bezier(0.22,1,0.36,1) 0.3s both",
-                    }}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-3xl font-bold text-emerald-400 leading-none">
-                    {aiScore}
-                  </span>
-                  <span className="text-[10px] text-zinc-500 uppercase tracking-widest mt-0.5">
-                    score
-                  </span>
-                </div>
-              </div>
+        {/* Track */}
+        <circle
+          cx="64"
+          cy="64"
+          r="54"
+          fill="none"
+          stroke="rgba(255,255,255,0.06)"
+          strokeWidth="10"
+        />
 
-              {/* Right side: label + recommendation + rating bar */}
-              <div className="flex-1 min-w-0">
-                {/* Rating label */}
-                <div
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium mb-3 border ${
-                    readinessData?.readiness_level === "Strong Candidate"
-                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                      : readinessData?.readiness_level === "Interview Ready"
-                        ? "bg-blue-500/15 border-blue-500/30 text-blue-300"
-                        : readinessData?.readiness_level === "Progressing"
-                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                          : "bg-rose-500/15 border-rose-500/30 text-rose-300"
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                  {readinessData?.readiness_level || "Just Starting"}
-                </div>
+        {/* Progress */}
+        <circle
+          cx="64"
+          cy="64"
+          r="54"
+          fill="none"
+          stroke="url(#ringGrad)"
+          strokeWidth="10"
+          strokeDasharray={`${(aiScore / 100) * 339.3} 339.3`}
+          strokeLinecap="round"
+          transform="rotate(-90 64 64)"
+          className="transition-all duration-700"
+          style={{
+            animation:
+              "ringDraw 0.9s cubic-bezier(0.22,1,0.36,1) 0.3s both",
+          }}
+        />
+      </svg>
 
-                {/* Recommendation */}
-                <p className="text-sm text-zinc-300 leading-relaxed line-clamp-4">
-                  {recommendation}
-                </p>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-3xl font-bold text-emerald-400 leading-none">
+          {aiScore}
+        </span>
+        <span className="text-[10px] text-zinc-500 uppercase tracking-widest mt-0.5">
+          score
+        </span>
+      </div>
+    </div>
 
-                {/* Score bar */}
-                <div className="mt-4">
-                  <div className="flex justify-between text-[10px] text-zinc-600 mb-1">
-                    <span>0</span>
-                    <span>50</span>
-                    <span>100</span>
-                  </div>
-                  <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500 transition-all duration-700"
-                      style={{ width: `${aiScore}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+    {/* Right side: label + recommendation + rating bar */}
+    <div className="flex-1 min-w-0">
+      {/* Rating label */}
+      <div
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium mb-3 border ${
+          readinessData?.readiness_level === "Strong Candidate"
+            ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+            : readinessData?.readiness_level === "Interview Ready"
+              ? "bg-blue-500/15 border-blue-500/30 text-blue-300"
+              : readinessData?.readiness_level === "Progressing"
+                ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                : "bg-rose-500/15 border-rose-500/30 text-rose-300"
+        }`}
+      >
+        <span className="w-1.5 h-1.5 rounded-full bg-current" />
+        {readinessData?.readiness_level || "Just Starting"}
+      </div>
+
+      {/* Recommendation */}
+      <p className="text-sm text-zinc-300 leading-relaxed line-clamp-4">
+        {recommendation}
+      </p>
+       {/* Score bar */}
+       <div className="mt-4">
+        <div className="flex justify-between text-[10px] text-zinc-600 mb-1">
+          <span>0</span>
+          <span>50</span>
+          <span>100</span>
         </div>
+
+        <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500 transition-all duration-700"
+            style={{ width: `${aiScore}%` }}
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+)}
 
         {/* Right Column - Quick Stats */}
         <div className="dash-fade-up dash-d2 flex flex-col gap-4">
           {/* Stats grid */}
-          <div className="flex-1 rounded-2xl border border-white/10 bg-[#111214] px-6 py-6">
+          <div className="flex-1 min-w-0 rounded-2xl border border-white/10 bg-[#111214] px-4 sm:px-6 py-5 sm:py-6">
             <h2 className="text-base font-semibold text-zinc-100 mb-5">
               Quick Stats
             </h2>
@@ -1184,12 +1183,10 @@ export default function Dashboard() {
                 ].map((stat, i) => (
                   <div
                     key={stat.label}
-                    className={`dash-scale-in rounded-xl border p-4 flex flex-col gap-2 ${stat.bg}`}
-                    style={{ animationDelay: `${0.15 + i * 0.07}s` }}
-                  >
-                    <div className="flex items-center justify-between">
+                     className={`dash-scale-in min-w-0 rounded-xl border p-3 sm:p-4 flex flex-col gap-2 ${stat.bg}`}>
+                     <div className="flex items-center justify-between">
                       <span className="text-lg">{stat.icon}</span>
-                      <span className={`text-2xl font-bold ${stat.color}`}>
+                      <span className={`text-xl sm:text-2xl font-bold ${stat.color} break-words`}>
                         {stat.value}
                       </span>
                     </div>
@@ -1203,7 +1200,7 @@ export default function Dashboard() {
       </div>
 
       {/* Current Section - Full Width */}
-      <div className="dash-fade-up dash-d3 mt-4 rounded-2xl border border-white/10 bg-[#111214] px-6 py-8">
+      <div className="dash-fade-up dash-d3 mt-4 rounded-2xl border border-white/10 bg-[#111214] px-4 sm:px-6 py-6 sm:py-8 min-w-0">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           {loadingCurrentModule ? (
             <h3 className="text-lg font-semibold text-zinc-100 text-center sm:text-left">
@@ -1241,14 +1238,14 @@ export default function Dashboard() {
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
         {/* Progress Graph */}
         <div className="dash-fade-up dash-d4 rounded-2xl border border-white/10 bg-[#111214] px-6 py-6">
-          <div className="flex items-center justify-between mb-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5"></div>
             <div>
               <h2 className="text-base font-semibold text-zinc-100">
                 Progress Graph
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">Last 14 days</p>
             </div>
-            <div className="flex items-center gap-2">
+           <div className="flex flex-wrap items-center gap-2">
               {(["modules", "readiness"] as const).map((m) => (
                 <button
                   key={m}
@@ -1509,7 +1506,7 @@ export default function Dashboard() {
           )}
 
           {/* Legend */}
-          <div className="flex items-center gap-4 mt-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2">
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-0.5 rounded-full bg-emerald-500 inline-block" />
               <span className="text-[10px] text-zinc-500">
@@ -1538,7 +1535,7 @@ export default function Dashboard() {
         </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {/* Card 1 */}
-          <div className="rounded-2xl border border-white/10 bg-[#111214] px-6 py-8 flex flex-col justify-between min-h-48 hover:bg-white/5 transition-colors cursor-pointer">
+          <div className="rounded-2xl border border-white/10 bg-[#111214] px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-between min-h-48 hover:bg-white/5 transition-colors cursor-pointer">
             <h3 className="text-base font-semibold text-zinc-100 mb-6 leading-relaxed">
               Get prepared to tackle different interview scenarios
             </h3>
