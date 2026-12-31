@@ -203,6 +203,22 @@ async function cleanup() {
     }
   }
 
+  const { error: certAuditError } = await admin
+    .from("certificate_audit_events")
+    .delete()
+    .in("certificate_owner_id", ids);
+  if (certAuditError && !MISSING_TABLE_CODES.includes(certAuditError.code)) {
+    problems.push(`certificate_audit_events: ${describeError(certAuditError)}`);
+  }
+
+  const { error: verifiedCertError } = await admin
+    .from("verified_certificates")
+    .delete()
+    .in("user_id", ids);
+  if (verifiedCertError && !MISSING_TABLE_CODES.includes(verifiedCertError.code)) {
+    problems.push(`verified_certificates: ${describeError(verifiedCertError)}`);
+  }
+
   for (const user of pending) {
     const { error } = await admin.auth.admin.deleteUser(user.id);
     if (error) {
@@ -707,6 +723,155 @@ describe("profile and dashboard RLS", { skip: skipReason, timeout: 120_000 }, ()
       assertNoRowsOrRejected(
         await anon.from("scenario_attempts").select("user_id"),
         "anonymous scenario attempt read",
+      );
+    });
+  });
+
+  describe("verified certificates", () => {
+    test("owners can read only their own certificates and audit events and cannot write directly", async () => {
+      const codeA = `IB-${randomBytes(16).toString("hex").toUpperCase()}`;
+      const codeB = `IB-${randomBytes(16).toString("hex").toUpperCase()}`;
+      const sig = randomBytes(32).toString("hex");
+      const nowIso = new Date().toISOString();
+
+      const { data: certA, error: certAError } = await admin
+        .from("verified_certificates")
+        .insert({
+          user_id: users.a.id,
+          certificate_code: codeA,
+          rule_key: "course-module-foundations",
+          category: "course",
+          title: "Core Interview Foundations",
+          recipient_name: "RLS Test A",
+          issuer: "InterBrew",
+          issued_at: nowIso,
+          payload_version: 1,
+          payload_json: { certificate_code: codeA },
+          signature: sig,
+        })
+        .select("id, user_id")
+        .single();
+      assert.equal(certAError, null, describeError(certAError));
+
+      const { data: certB, error: certBError } = await admin
+        .from("verified_certificates")
+        .insert({
+          user_id: users.b.id,
+          certificate_code: codeB,
+          rule_key: "course-module-foundations",
+          category: "course",
+          title: "Core Interview Foundations",
+          recipient_name: "RLS Test B",
+          issuer: "InterBrew",
+          issued_at: nowIso,
+          payload_version: 1,
+          payload_json: { certificate_code: codeB },
+          signature: sig,
+        })
+        .select("id, user_id")
+        .single();
+      assert.equal(certBError, null, describeError(certBError));
+
+      const { error: auditSeedError } = await admin
+        .from("certificate_audit_events")
+        .insert([
+          {
+            certificate_id: certA.id,
+            certificate_owner_id: users.a.id,
+            actor_user_id: users.a.id,
+            event_type: "issued",
+            metadata: { certificate_code: codeA },
+          },
+          {
+            certificate_id: certB.id,
+            certificate_owner_id: users.b.id,
+            actor_user_id: users.b.id,
+            event_type: "issued",
+            metadata: { certificate_code: codeB },
+          },
+        ]);
+      assert.equal(auditSeedError, null, describeError(auditSeedError));
+
+      // Owner can read own certificate and audit event
+      const ownCerts = await users.a.client
+        .from("verified_certificates")
+        .select("id, user_id, certificate_code");
+      assert.equal(ownCerts.error, null, describeError(ownCerts.error));
+      assert.deepEqual(
+        ownCerts.data.map((row) => row.id),
+        [certA.id],
+      );
+
+      const ownAudit = await users.a.client
+        .from("certificate_audit_events")
+        .select("certificate_id, certificate_owner_id");
+      assert.equal(ownAudit.error, null, describeError(ownAudit.error));
+      assert.ok(ownAudit.data.every((row) => row.certificate_owner_id === users.a.id));
+
+      // Other user cannot read user B's certificate or audit trail
+      const otherCert = await users.a.client
+        .from("verified_certificates")
+        .select("id")
+        .eq("id", certB.id);
+      assert.equal(otherCert.error, null, describeError(otherCert.error));
+      assert.deepEqual(otherCert.data, []);
+
+      const otherAudit = await users.a.client
+        .from("certificate_audit_events")
+        .select("id")
+        .eq("certificate_id", certB.id);
+      assert.equal(otherAudit.error, null, describeError(otherAudit.error));
+      assert.deepEqual(otherAudit.data, []);
+
+      // Browser roles cannot directly insert, update, or delete verified certificates
+      const forgedInsert = await users.a.client
+        .from("verified_certificates")
+        .insert({
+          user_id: users.a.id,
+          certificate_code: `IB-${randomBytes(16).toString("hex").toUpperCase()}`,
+          rule_key: "challenge-problem-solver",
+          category: "challenge",
+          title: "Forged",
+          recipient_name: "RLS Test A",
+          issuer: "InterBrew",
+          issued_at: nowIso,
+          payload_version: 1,
+          payload_json: {},
+          signature: sig,
+        });
+      assertRlsViolation(forgedInsert, "direct insert into verified_certificates");
+
+      const directUpdate = await users.a.client
+        .from("verified_certificates")
+        .update({ title: "Tampered" })
+        .eq("id", certA.id);
+      assertRlsViolation(directUpdate, "direct update of verified_certificates");
+
+      const directDelete = await users.a.client
+        .from("verified_certificates")
+        .delete()
+        .eq("id", certA.id);
+      assertRlsViolation(directDelete, "direct delete of verified_certificates");
+
+      // Browser roles cannot directly write audit events
+      const directAuditInsert = await users.a.client
+        .from("certificate_audit_events")
+        .insert({
+          certificate_id: certA.id,
+          certificate_owner_id: users.a.id,
+          actor_user_id: users.a.id,
+          event_type: "revoked",
+        });
+      assertRlsViolation(directAuditInsert, "direct insert into certificate_audit_events");
+
+      // Anonymous reads are denied
+      assertNoRowsOrRejected(
+        await anon.from("verified_certificates").select("certificate_code"),
+        "anonymous verified_certificates read",
+      );
+      assertNoRowsOrRejected(
+        await anon.from("certificate_audit_events").select("id"),
+        "anonymous certificate_audit_events read",
       );
     });
   });

@@ -9,13 +9,14 @@ export default function GlobalShell({ children }) {
   const pathname = usePathname() || "/";
   const isLanding = pathname === "/";
   const isAuthPage = pathname.startsWith("/auth");
+  const isPublicVerify = pathname.startsWith("/verify");
 
-  if (isLanding || isAuthPage)
+  if (isLanding || isAuthPage || isPublicVerify)
     return (
       <>
         <Background />
         <div
-          className={`px-4 py-4 ${isLanding ? "home-no-scrollbar" : ""} min-h-screen overflow-hidden`}
+          className={`px-4 py-4 ${isLanding ? "home-no-scrollbar" : ""} min-h-screen ${isPublicVerify ? "" : "overflow-hidden"}`}
         >
           {children}
         </div>

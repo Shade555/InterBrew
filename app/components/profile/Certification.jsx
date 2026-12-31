@@ -134,6 +134,13 @@ export default function CertificationsCard() {
           {certifications.length}
         </span>
       </div>
+      <a
+        href="#verified-certificates"
+        className="mb-3 inline-flex items-center justify-between rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+      >
+        <span>Shareable Verified Certificates</span>
+        <span aria-hidden="true">↓</span>
+      </a>
 
       {certifications.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center py-6">

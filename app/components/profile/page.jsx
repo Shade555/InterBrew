@@ -5,6 +5,7 @@ import PersonalInfo from "./PersonalInfo";
 import SettingsCard from "./SettingsCard";
 import BadgesCard from "./BadgesCard";
 import Certification from "./Certification";
+import VerifiedCertificatesSection from "./VerifiedCertificatesSection";
 
 export default function Home() {
   return (
@@ -54,9 +55,13 @@ export default function Home() {
             <SettingsCard />
           </div>
 
+          {/* Verified Shareable Certificates - Full Width */}
+          <div className="md:col-span-4 bg-black/40 backdrop-blur-xl rounded-2xl p-4 md:p-6 border border-white/10 shadow-xl">
+            <VerifiedCertificatesSection />
+          </div>
+
         </div>
       </div>
     </section>
   );
 }
-
