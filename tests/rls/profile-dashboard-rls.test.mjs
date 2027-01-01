@@ -203,6 +203,14 @@ async function cleanup() {
     }
   }
 
+  const { error: interviewReportError } = await admin
+    .from("mock_interview_reports")
+    .delete()
+    .in("user_id", ids);
+  if (interviewReportError && !MISSING_TABLE_CODES.includes(interviewReportError.code)) {
+    problems.push(`mock_interview_reports: ${describeError(interviewReportError)}`);
+  }
+
   for (const user of pending) {
     const { error } = await admin.auth.admin.deleteUser(user.id);
     if (error) {
@@ -707,6 +715,125 @@ describe("profile and dashboard RLS", { skip: skipReason, timeout: 120_000 }, ()
       assertNoRowsOrRejected(
         await anon.from("scenario_attempts").select("user_id"),
         "anonymous scenario attempt read",
+      );
+    });
+  });
+
+  describe("mock interview reports", () => {
+    test("owners can create, read, update notes, and delete only their own reports", async () => {
+      const attemptA = `MI-RLSTEST-${runId}-A`;
+      const attemptB = `MI-RLSTEST-${runId}-B`;
+
+      const createA = await users.a.client
+        .from("mock_interview_reports")
+        .insert({
+          user_id: users.a.id,
+          attempt_id: attemptA,
+          topic: "Deadlocks",
+          difficulty: "Intermediate",
+          overall_score: 72,
+          category_scores: { technical_accuracy: 70, clarity: 74, depth: 72, problem_solving: 70, communication: 74 },
+          strengths: ["Clear structure"],
+          weaknesses: ["Needs more examples"],
+          ai_feedback: "Solid progress.",
+          question_count: 6,
+          tags: ["os"],
+          private_notes: "User A private note",
+        })
+        .select("id, user_id, attempt_id")
+        .single();
+      assert.equal(createA.error, null, describeError(createA.error));
+
+      // Duplicate (user_id, attempt_id) is rejected for idempotency safety
+      const duplicateA = await users.a.client
+        .from("mock_interview_reports")
+        .insert({
+          user_id: users.a.id,
+          attempt_id: attemptA,
+          topic: "Deadlocks",
+          overall_score: 80,
+        });
+      assert.equal(duplicateA.error?.code, "23505");
+
+      const { data: reportB, error: reportBError } = await admin
+        .from("mock_interview_reports")
+        .insert({
+          user_id: users.b.id,
+          attempt_id: attemptB,
+          topic: "Paging",
+          difficulty: "Hard",
+          overall_score: 88,
+          private_notes: "User B secret note",
+        })
+        .select("id")
+        .single();
+      assert.equal(reportBError, null, describeError(reportBError));
+
+      // User A cannot read, update, or delete User B's report
+      const readB = await users.a.client
+        .from("mock_interview_reports")
+        .select("id, private_notes")
+        .eq("id", reportB.id);
+      assert.equal(readB.error, null, describeError(readB.error));
+      assert.deepEqual(readB.data, []);
+
+      const updateB = await users.a.client
+        .from("mock_interview_reports")
+        .update({ private_notes: "Hacked by A" })
+        .eq("id", reportB.id)
+        .select("id");
+      assert.equal(updateB.error, null, describeError(updateB.error));
+      assert.deepEqual(updateB.data, []);
+
+      const deleteB = await users.a.client
+        .from("mock_interview_reports")
+        .delete()
+        .eq("id", reportB.id)
+        .select("id");
+      assert.equal(deleteB.error, null, describeError(deleteB.error));
+      assert.deepEqual(deleteB.data, []);
+
+      // User A cannot insert a report for User B
+      const insertForB = await users.a.client
+        .from("mock_interview_reports")
+        .insert({
+          user_id: users.b.id,
+          attempt_id: `MI-FORGED-${runId}`,
+          topic: "Forged",
+          overall_score: 100,
+        });
+      assertRlsViolation(insertForB, "inserting interview report for user b");
+
+      // Owner can update notes and delete own report
+      const updateA = await users.a.client
+        .from("mock_interview_reports")
+        .update({ tags: ["os", "deadlocks"], private_notes: "Updated note" })
+        .eq("id", createA.data.id)
+        .select("private_notes");
+      assert.equal(updateA.error, null, describeError(updateA.error));
+      assert.deepEqual(updateA.data, [{ private_notes: "Updated note" }]);
+
+      const deleteA = await users.a.client
+        .from("mock_interview_reports")
+        .delete()
+        .eq("id", createA.data.id)
+        .select("id");
+      assert.equal(deleteA.error, null, describeError(deleteA.error));
+      assert.deepEqual(deleteA.data, [{ id: createA.data.id }]);
+
+      // Anonymous reads and writes are denied
+      assertNoRowsOrRejected(
+        await anon.from("mock_interview_reports").select("id, private_notes"),
+        "anonymous interview report read",
+      );
+      assertRlsViolation(
+        await anon.from("mock_interview_reports").insert({
+          user_id: users.b.id,
+          attempt_id: `MI-ANON-${runId}`,
+          topic: "Anon",
+          overall_score: 50,
+        }),
+        "anonymous interview report insert",
       );
     });
   });

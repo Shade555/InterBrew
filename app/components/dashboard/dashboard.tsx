@@ -8,6 +8,7 @@ import { calculateReadinessScore } from "../../../lib/readinessScore";
 import { generateAIReport } from "../../../lib/aiReportGenerator";
 import PerformanceAnalytics from "./PerformanceAnalytics";
 import StudyPlan from "./StudyPlan";
+import InterviewComparisons from "./InterviewComparisons";
 
 function Calendar() {
   const today = new Date();
@@ -1245,6 +1246,10 @@ export default function Dashboard() {
 
       <div className="mt-4">
         <StudyPlan />
+      </div>
+
+      <div className="mt-4">
+        <InterviewComparisons />
       </div>
 
       {/* Progress & Calendar Section */}

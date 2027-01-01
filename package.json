@@ -12,7 +12,8 @@
     "test:rls": "node --test tests/rls/profile-dashboard-rls.test.mjs",
     "test:analytics": "node --test tests/performance-analytics.test.mjs",
     "test:adaptive": "node --test tests/adaptive-scenario.test.mjs",
-    "test:study-plan": "node --test tests/study-plan.test.mjs"
+    "test:study-plan": "node --test tests/study-plan.test.mjs",
+    "test:interview-reports": "node --test tests/interview-comparison.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useSpeech } from "./useSpeech";
 import { supabase } from "../../../lib/supabaseClient";
 import tryIncrementStreak from "../../../lib/streak";
+import { generateAttemptId, sanitizeTranscript } from "../../../lib/interviewComparison";
 import OrbVisualization from "./OrbVisualization";
 
 function logTtsError(e: any) {
@@ -248,6 +249,36 @@ export default function ExamWindow({
   const [started, setStarted] = useState(false);
   const [favAdded, setFavAdded] = useState<string[]>([]);
   const awaitingCloseRef = useRef(false);
+  const attemptIdRef = useRef<string | null>(null);
+  const snapshotSavedRef = useRef(false);
+
+  async function saveInterviewSnapshot() {
+    if (snapshotSavedRef.current) return;
+    snapshotSavedRef.current = true;
+    const attemptId = attemptIdRef.current ?? generateAttemptId();
+    attemptIdRef.current = attemptId;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) return;
+      const transcript = sanitizeTranscript(historyRef.current);
+      await fetch("/api/interview-reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          attemptId,
+          topic: topic || "Operating Systems",
+          difficulty: difficulty || "Intermediate",
+          transcript,
+        }),
+      });
+    } catch (e) {
+      console.warn("Could not save interview snapshot:", e);
+    }
+  }
   const [isThinking, setIsThinking] = useState(false);
   const lastMessageRef = useRef("");
   const preventCloseRef = useRef(true);
@@ -418,6 +449,9 @@ const closingRegex =
             }
             try {
               await tryIncrementStreak();
+            } catch (e) {}
+            try {
+              await saveInterviewSnapshot();
             } catch (e) {}
             try {
               onInterviewComplete?.(topic);
@@ -615,6 +649,9 @@ Output Format:
           }
           try {
             await tryIncrementStreak();
+          } catch (e) {}
+          try {
+            await saveInterviewSnapshot();
           } catch (e) {}
           try {
             onInterviewComplete?.(topic);
